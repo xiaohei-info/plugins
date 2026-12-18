@@ -12,7 +12,7 @@
 [![Release](https://img.shields.io/github/v/release/miaocell/magpie-doubao-work-auth?style=flat-square)](https://github.com/miaocell/magpie-doubao-work-auth/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-[安装](#装) · [登录](#登录) · [模型](#拿到的模型) · [功能](#功能) · [风控](#风控方面的处理) · [致谢](CREDITS.md)
+[安装](#装) · [登录](#登录) · [模型](#拿到的模型) · [功能](#功能) · [风控](#风控方面的处理) · [致谢](CREDITS.md) · [声明](NOTICE.md)
 
 </div>
 
@@ -25,6 +25,48 @@
 - **多账号，自动轮换。** 每次登录一个独立账号，凭据各自加密；一个被限流会自动换下一个。
 - **带真实倍率。** 账号订阅里有什么就出什么，`DeepSeek V4.1 Flash` 和 `豆包 2.1 Lite` 只要 **0.01x**。
 - **不要中间层。** 不需要 Agent2API，不需要浏览器常驻。
+
+## 有预览版在找测试
+
+主线（你想从市场里装的那个）是 **0.5.7**。另外有个预览版 **0.6.0-rc.1** 在做新东西：模型 id 带 `acp-` 前缀的那些，走本机的豆包 CLI，**能读写你项目里的文件**——网页那条路的模型跑在服务端沙箱里，碰不到本地。
+
+预览版不在主线上，要自己指定 tag 装：
+
+```sh
+magpie plugin add github:miaocell/magpie-doubao-work-auth#0.6.0-rc.1
+```
+
+不装它的话，0.5.7 什么都不缺，`acp-` 模型压根不会出现。两者可以来回切，账号和配置都不受影响。
+
+### 装了预览版之后，还要装豆包 CLI
+
+这个是字节官方发布的命令行版（[npm 页面](https://www.npmjs.com/package/@bytedance/doubao-cli)），不是第三方的东西：
+
+```sh
+npm i -g @bytedance/doubao-cli
+doubao login          # 出二维码，用豆包 App 扫一下
+doubao auth status    # 想确认的话，这条能看出登没登上
+```
+
+装完 `doubao --version` 能出版本号就对了。安装包 200MB 出头，要下运行时，慢的时候多等一会儿。
+
+**它跟插件是两套登录，各管各的。** 插件的账号走网页 Cookie，CLI 的账号走它自己的扫码；两边可以不是同一个豆包账号。ACP 那条路消耗的是 **CLI 登录的那个账号**的额度。
+
+装的时候可能撞上这几件事：
+
+- **Windows 报「解压 ZIP 安装包需要 Windows 系统 tar.exe」**：官方安装脚本写死了要用 `C:\Windows\System32\tar.exe`，精简过的系统可能没这个文件（我自己的机器就没有）。这跟插件无关，是安装脚本的问题。两条退路：装一个 tar 进去，或者手动来——先 `npm view @bytedance/doubao-cli version` 拿到版本号，从 `https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao_cli/<版本>/doubao-cli-<版本>-win-x64-signed.zip` 下载，解压后把里面那层目录里的东西放进 `%LOCALAPPDATA%\doubao_cli\app\current\`。
+- **只有 Windows x64、Linux x64、Apple Silicon Mac 有构建包**。Intel Mac 和 Linux arm64 现在装不上。
+- 下载中途失败就重跑一次，它会接着下。
+
+### 装好之后
+
+插件列表里会多出十几个 `acp-` 开头的模型。
+
+这条路我很希望能有人帮忙试，原因是它全靠我自己实测：单轮、多轮、流式、工具调用、跨进程续会话都是我一个人的环境跑出来的，还没遇到第二个人的用法。**你用出问题的概率比我自测发现问题的概率大得多。**
+
+已知的取舍写在 [预览版说明](releases/0.6.0-rc.1.md) 里，主要两条：不支持 function calling（工具由 CLI 自己决定和执行，外层 agent 插不上手）、不支持图片输入。
+
+用着有问题、或者觉得哪里别扭，[开个 issue](https://github.com/miaocell/magpie-doubao-work-auth/issues) 就行，把报错和场景贴上来。
 
 ## 功能
 
@@ -65,7 +107,7 @@
 ```
 订阅额度                              0 / 500 积分
 活动赠送额度                        5 / 1,500 积分  不足 1%
-每日签到（今日未签 · 可领 200 额度）   需去豆包电脑版领
+每日签到（今日未签 · 可领 200 额度）   请去豆包电脑版签
 ```
 
 已签时变成 `每日签到（今日已签 · 连续 7 天）`。签到状态缓存 10 分钟。
@@ -78,19 +120,21 @@
 | --- | --- | --- | --- |
 | 自动 | 小额免费 | 256K | 免费 |
 | 豆包 2.1 Lite | 限时优惠 0.01x | 256K | 免费 |
-| DeepSeek V4.1 Flash | 限时优惠 0.01x | 300K | 免费 |
-| Kimi K3.1 Pro | 0.95x | 300K | 免费 |
-| Kimi K3.1 Pro 高速 | 1.44x | 300K | 免费 |
-| Kimi K3 | 1.48x | 300K | 免费 |
-| GLM 5.3 | 0.80x | 300K | 免费 |
-| GLM 5.3 Flash | 0.08x | 300K | 免费 |
-| DeepSeek V4 Pro | 0.46x | 300K | 免费 |
+| DeepSeek V4.1 Flash | 限时优惠 0.01x | 1M | 免费 |
+| Kimi K3.1 Pro | 0.95x | 1M | 免费 |
+| Kimi K3.1 Pro 高速 | 1.44x | 1M | 免费 |
+| Kimi K3 | 1.48x | 1M | 免费 |
+| GLM 5.3 | 0.80x | 1M | 免费 |
+| GLM 5.3 Flash | 0.08x | 1M | 免费 |
+| DeepSeek V4 Pro | 0.46x | 1M | 免费 |
 | Qwen 3.8 Flash | 0.05x | 300K | 订阅 |
-| Qwen 4 Max | 新上线 0.47x | 300K | 订阅 |
+| Qwen 4 Max | 新上线 0.47x | 1M | 订阅 |
 | Qwen 3.8 Max | 0.74x | 300K | 订阅 |
 | 豆包 2.1 Pro | 0.65x | 256K | 订阅（`need_upgrade`，当前不暴露） |
 
 前 9 个是内置基线，任何账号都能用。后面 4 个靠服务端下发——菜单按账号给，订阅账号能拿到，免费和飞书账号拿不到，就退回基线那 9 个。
+
+**一批模型已经开放 1M 上下文。** 豆包工作网页版给 `DeepSeek V4.1 Flash` / `V4 Pro`、`GLM 5.3` / `5.3 Flash` / `5.4`、`Kimi K3.1 Pro` / `Pro 高速` / `K3`、`Qwen 4 Max`、`MiMo V2.6 Flash` 的上下文选择器加了 256K / 300K / 1M 三档。切到 1M 时 `model_extra_params` 不变，只在 `model_config` 里多带一个 `memory_profile_key: "1m"`。插件照同样的形状发，同时把它们对 magpie 声明的 `limit.context` 扩到 1000000——不扩的话 agent 不会把超过 300K 的会话发进来。如果在线菜单下发了 `context_length_config.option_list` 且带 `1m`，以它为准（服务端收回档位就不会误发）；拿不到这份列表时才用内置的已知模型表兜底。
 
 **倍率越低越省额度。** `DeepSeek V4.1 Flash` 和 `豆包 2.1 Lite` 是 0.01x，跑同样的量只扣百分之一的额度，日常优先用这两个；`Kimi K3` 是 1.48x，一倍半的价。
 
@@ -169,7 +213,14 @@ POST /alice/ug/campaign/landing/checkin  {"scene":"pc_incentive_task_mvp_v3"}
 → 710010702
 ```
 
-**插件做什么。** 只读状态，在额度卡片上显示：今天签没签、连续几天、能领多少。没签时提示「需去豆包电脑版领」。
+**插件做什么。** 查状态，不代签。每次刷额度时读 `/alice/ug/campaign/v3/detail/` 里签到任务的 `checked_in_today`，在额度卡片上显示：
+
+```
+已签 → 每日签到（今日已签 · 连续 7 天）    已领取
+未签 → 每日签到（今日未签 · 可领 200 额度）  请去豆包电脑版签
+```
+
+查不到活动就不显示这个窗口，不猜也不谎报。没签时也不会替用户发那个注定失败的请求。
 
 **两个容易搞混的点。** 换 `item/reward/claim/` 同样拿不到，只回 `biz_error.code: 3`。另外账号显示「连续签到 4 天」不代表 Web 能签，那 4 天是在电脑版签的；活动组非空只说明账号被投放了活动，不说明 Web 侧能领。
 
@@ -223,9 +274,11 @@ POST /alice/ug/campaign/landing/checkin  {"scene":"pc_incentive_task_mvp_v3"}
 
 上游不提供缓存命中数据（`usage` 里没有 `cached_tokens`）。插件按「这一轮没重发的部分」估算一个值填给客户端，但豆包实际计费不看这个——它的额度是按次扣的。
 
-模型上下文里报的 `limit.context` 是账号实际窗口（DeepSeek 系 300K，豆包系 256K）。
+模型上下文里报的 `limit.context` 是账号实际窗口（2026-12 起 DeepSeek V4.1 Flash / V4 Pro、GLM 5.3 / 5.3 Flash / 5.4、Kimi K3 系、Qwen 4 Max、MiMo V2.6 Flash 已开放 1M，其余 256K/300K）。1M 档通过 `model_config.memory_profile_key: "1m"` 切换，和网页版选择器的请求形状一致；在线菜单的 `context_length_config` 优先，离线基线才用已知模型表判断。
 
 Linux 支持只在「粘贴 Cookie」这条路上验过。
+
+走网页接口的模型跑在豆包的云端沙箱里：服务端会告诉模型它在 `/home/user/Doubao/chats/<id>`（工作区 `/home/user/.super_doubao/super-doubao-runtime/workspace`），请求体里没有能覆盖这个路径的字段。模型可能因此声称读不到本地文件，甚至编造 `ls` 的结果——要碰本机文件就用 `acp-` 开头的模型（见上面 0.6.0-rc.1 的说明）。
 
 ## 路径
 
@@ -283,4 +336,7 @@ node --test "test/*.test.mjs"
 
 ## 许可
 
-MIT。
+代码 MIT，见 [LICENSE](LICENSE)。
+
+图标、插件显示名和简介不在此列——它们是使用者认出这个插件的标志，基于本项目开发
+时请换成你自己的。细节和原因见 [NOTICE.md](NOTICE.md)。

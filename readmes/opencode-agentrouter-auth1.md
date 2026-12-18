@@ -146,9 +146,13 @@ AgentRouter 的模型全集与实际账号权限是两套数据，插件分别�
 
 模型 API 可以是 Responses、Chat Completions、Anthropic Messages 或 Gemini（Magpie「Gemini 兼容」协议）。协议优先级见「模型端点类型」；单模型显式 SDK/地址优先，不使用一个无条件的 loader `baseURL` 覆盖所有模型的独立地址。AgentRouter 元数据只写 `openai` 时无法区分 Chat 与 Responses，默认按该站点现有 Responses 接入，仍允许用户明确覆盖 SDK。
 
-供应商开关「透传客户端请求头」开启后，正常请求原样保留 Magpie 交给插件的客户端头，不按客户端名称猜测或替换。当前 Magpie 可能先将签入型插件的客户端头替换成自己的标识；插件无法透传宿主未提供的原始头，因此即使实际客户端受支持，透传模式仍可能收到上游的 `unauthorized client detected`。关闭透传时才补兼容标识，已有 Claude Code 标识不改写。账号自定义头仍在最后覆盖，不混合其他模型的头。
+供应商开关「透传客户端请求头」默认开启，正常请求保留 Magpie 交给插件的头。关闭后会省略收到的 `User-Agent`、`Originator` 等客户端身份头，不再自动套用 Codex 测试身份。账号自定义头仍优先；如需真实透传，不要设置同名的固定头。
 
-模型发现和能识别为宿主模型测试的请求使用兼容头，不受透传开关影响。兼容头不改变协议、路径或请求体。站点接口使用浏览器请求头，账号自定义头和会话导入的浏览器头优先。认证头使用当前账号的模型密钥，并按出站协议选择 Bearer、`x-api-key` 或 `x-goog-api-key`；站点 Cookie、系统令牌及用户 ID 不发送到模型接口。
+**Magpie 0.1.5619：** 签入型插件默认收到的是 `magpie/...`，即使真实客户端受支持，上游也可能返回 `401 unauthorized client detected`。宿主支持为 `agentrouter` 的 `providers.json` 条目设置 `passHeaders`，例如 `"passHeaders": ["User-Agent", "Originator", "Version", "X-App"]`。这是 Magpie 的供应商设置，不是插件选项；此版本的签入型供应商编辑器没有显示该字段。只列出需要透传的头，不要加入认证、Cookie 或客户端签入凭据。设置后在本地网关已验证 Responses 和 Gemini 兼容都能收到原始头。
+
+模型目录刷新 `/v1/models` 与普通端点的独立模型探测仍使用兼容头，不受透传开关影响。`X-Magpie-Fallback` 也用于正常流量的队列控制，不能单独作为测试标记。Magpie 0.1.5619 不向签入型插件开放原生「以 Codex 身份测试」菜单，Gemini 的翻译式右键测试也没有专用标记，因此插件不会给它猜测测试身份。这不影响从真实客户端发起的 Gemini 推理。
+
+站点接口使用浏览器请求头，账号自定义头和会话导入的浏览器头优先。认证头使用当前账号的模型密钥，并按出站协议选择 Bearer、`x-api-key` 或 `x-goog-api-key`；站点 Cookie、系统令牌及用户 ID 不发送到模型接口。
 
 账号级自定义头不能直接覆盖认证、Cookie、Host、连接与长度等受管理字段；此类凭据应由对应登录方式维护。
 
@@ -160,9 +164,9 @@ AgentRouter 的模型全集与实际账号权限是两套数据，插件分别�
 2. 仅 Responses 的明确资源不匹配、缺失推理项（`Item with id '...' not found.`）、会话绑定失效（`session binding invalidated` / code 30013）或 `invalid_encrypted_content` 才执行已验证的历史清理。资源不匹配同时识别原始 `Azure OpenAI resource` 和 AgentRouter 脱敏后的 `*** OpenAI resource`，仍要求完整的两句资源错误说明；兼容上游增加的 `OpenAI Responses bad request:` 前缀。缺失推理项只在请求历史中能找到同名 `reasoning` 项时删除该项及不可移植的引用，找不到则明确失败，不静默丢上下文。会话绑定失效兼容 HTTP 400/409、JSON/纯文本/SSE 错误体；历史清理也会识别 SDK 包装成 `stream disconnected before completion: ...` 的异常消息。会话绑定清理后同时轮换请求中的会话标识并只重试一次。非流式 HTTP 200 中明确的错误对象也在交付前检查。
 3. 清理保留消息正文、图片、phase、工具参数/结果及 `call_id` 配对；需要无法恢复的服务端引用、压缩或 item reference 时明确失败，不静默丢上下文。
 4. Chat、Anthropic、Gemini 不套用 Responses 字段删除。thinking、signature、thoughtSignature 不会因为泛化错误而被删掉；未经验证的签名修复不猜着做。
-5. 限流、传输与已识别的可用性错误有限重试；502/504 等状态中的明确 `upstream_idle_timeout`、`stream_disconnected` 错误也进入传输重试，不再只识别 HTTP 200 内的同类错误。认证失败、余额不足和普通参数错误不触发清理。
+5. 限流、传输与已识别的可用性错误有限重试；HTTP 429 按状态进入短周期指数退避，只排除明确表示认证、余额、预算或每日额度耗尽的错误。因此 AgentRouter 的 `RPS limit exceeded` 不依赖文案匹配，502/504 等状态中的明确 `upstream_idle_timeout`、`stream_disconnected` 错误也进入传输重试。认证失败、余额不足和普通参数错误不触发清理。
 
-单次选定供应商调用最多额外重试 20 次，资源/限流/传输/可用性分别最多 5/20/10/10 次；会话绑定失效单独最多恢复一次，不会在同一个失败绑定上循环。遵守服务端等待提示、总期限、空闲期限和客户端取消。Magpie 跨账号故障切换是独立外层，不应把这里的 20 次宣传为整条调用链的总数。
+单次选定供应商调用最多额外重试 20 次，资源/限流/传输/可用性分别最多 5/6/10/10 次。限流退避为 2、5、10、20、40、60 秒，并加入最多 1 秒抖动；服务端等待提示是下限。6 次后仍失败就交回 Magpie 做账号退避与跨账号故障转移。会话绑定失效单独最多恢复一次，不会在同一个失败绑定上循环。遵守总期限、空闲期限和客户端取消。
 
 SSE 在确认有效终止前不交付内容或客户端工具调用。Responses 识别 completed/incomplete；Chat 检查 choices 和 DONE；Anthropic 检查 message_stop；Gemini 检查候选项结束或合法阻断，并等待正常流结束、保留用量尾帧。失败尝试整体丢弃，同一网络块中终止标记之后的多余内容不泄露。合法拒绝、长度终止不当成断流重放。
 
