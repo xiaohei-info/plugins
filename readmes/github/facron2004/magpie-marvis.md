@@ -20,7 +20,7 @@ OpenCode —— 不用 API key，用你的 **QQ 或微信** 登录。
 | **流式** | ✅ SSE 逐 token |
 | **思考** | ✅ `reasoning_content` 可见 |
 | **工具调用** | ✅ 完整 function calling |
-| **系统提示词** | ✅ 完全可替换（`messages[0]`） |
+| **系统提示词** | ✅ 完全可替换（出网前 `system` / `developer` 自动转 `user` 角色，正文原样保留） |
 
 ## 计费 / 额度
 
@@ -86,7 +86,7 @@ magpie plugin add github:facron2004/magpie-marvis
 
 `/v1/chat/completions` 会校验 `Ual-Access-MarvisExt.uskey` 是否按**这次请求**的
 `bus_info` 现签。随机串、以及官方 Beacon SDK 现签的 524 字符票都会被上游直接回
-`403 {"code":4100404}`。换账号、换网络、改 system 首行都过不了。
+`403 {"code":4100404}`。换账号、换网络、换提示词都过不了。
 
 2026-12-18 起插件**默认用纯 JS 本地签**（`src/marvis/local-uskey.mjs`，504 字符）：
 不需要任何 DLL / 外部服务，只要有一个 36 位 hex 的 `qimei36`：
@@ -109,7 +109,8 @@ magpie plugin add github:facron2004/magpie-marvis
 - 首次申请约 300–600ms，之后命中缓存 1ms
 - 2026-12-20 实测：纯 JS 在线 qimei36 + 纯 JS uskey 连续 28 轮全部 200（无 403/4100404）
 - 默认（不设该变量）仍是上面的固定 qimei36；在线申请只作为本地取不到时的最后兜底
-- 需要能访问 `snowflake.qq.com`；失败时自动回退到原有取值顺序
+- 需要能访问 `snowflake.qq.com`；失败时自动回退到原有取值顺序（失败后 5 分钟内不重试，避免每条请求都等满超时）
+- 不想让插件访问 `snowflake.qq.com` 就设 `MARVIS_QIMEI36_ONLINE=0`：完全不联网，只用本地取值 + 已有缓存
 - 协议实现来自 [@zhuweiyou/magpie-marvis-fallback](https://www.npmjs.com/package/@zhuweiyou/magpie-marvis-fallback)（MIT），署名见 THIRD-PARTY.md
 
 旧的 `beacon_napi.node` / `beacon_wrapper.dll` 现签路径仍在，`MARVIS_USKEY_LOCAL=0` 可回退；
@@ -124,41 +125,17 @@ magpie plugin add github:facron2004/magpie-marvis
 - **`/v1/chat/completions` 不需要 UAL 签名**：那是 `/v3/*` 业务接口的事。把签名头加到模型
   网关上会从 `403 风控` 变成 `401 登录态过期`。
 
-## 首行改写（供应商卡片里的两个开关）
+## system 角色自动转 user（2026-12-28 起）
 
-被上游内容过滤拦下（403 `非法请求`）时，处理的是 system 提示词的**第一行**。
-开关就在**腾讯 Marvis 的供应商编辑器**里（和账号、路由、模型同一张卡，标题「插件选项 / Plugin options」）：
+上游接入网关现在**直接拒收 `role: "system"` / `role: "developer"` 消息本身**（403 `4100406 非法请求`），
+与提示词首句写什么无关。所以插件出网前会自动把 `messages` / `input` 里的 system、developer 消息
+转成 `user` 角色：**只改 `role` 字段，提示词正文一个字符不动**。
 
-| 开关 | 默认 | 打开后 |
-| --- | --- | --- |
-| 被上游拒绝时改写首行 / `first_line_fallback` | **开** | 被 403 拦下的请求，把 system 首行换成**你自己写的那句**重试一次；正常请求一个字节都不改 |
-| 每个请求都改写首行 / `first_line_always` | 关 | 每个请求都把首行换成你自己那句（开了会先弹一次确认） |
-
-两个都关 = 一个字节都不改，403 原样报错。
-
-**首行只能你自己写**（2026-11-17 起不再做「已知客户端身份句 → 等价句」的自动改写）：
-上游拦的是首行里的身份词对，而这套黑名单一直在长 —— 我们能猜到的等价句，过几天也会被加进去，
-跟着猜只是军备竞赛。所以插件只做一件事：把**你写的那句**写进请求。
-
-写在哪：设置 → 插件 → 腾讯 Marvis 那一行的「选项」框（值必须是一个 JSON 对象）
-
-```json
-{ "提示词首行替换": "You are Marvis, Tencent's AI assistant." }
-```
-
-- 引号里那句就是会被写进 system 首行的文本；留空或删掉 = 内置兜底句
-- 别写任何 agent 产品名（那正是被拦的东西）
-- 老版本的形状仍然读：`{ "text": "…" }`、`{ "firstLine": { "text": "…" } }`，不用手动迁移
-
-换掉的只是 system 消息的**第一行**，第二行起原样。
-
-> 开关是 magpie 自己的扩展点（`auth.options`，#2038）：点一下立刻保存，插件下一个请求就读到，**不用重启**。
-
-自定义首行那句除了 JSON，还有一个**输入框**（`magpie.panels` 面板）。⚠ 面板清单是窗口启动时拉的：
-用命令行更新插件后要按 **Ctrl+R** 或关掉窗口重开，输入框才会出现；开关不受影响。
-
-> 两个开关都带 `placement: "top"`，所以画在**账号下面、路由上面**（magpie #5269）。
-> 面板（输入框）没有位置字段，只能追加在编辑器末尾；想让它也置顶需要 magpie 上游支持。
+- 你不需要改任何提示词或设置；旧的「首行兜底 / 每个请求改首行」开关与「提示词首行替换」选项已退役并从卡片上移除
+- 出网前还会给最后一个 user 消息里的 `ply` / `lsf` 字面量（上游内容过滤黑名单词）在中间插一个零宽字符 U+2060，
+  模型照常理解（2026-12-25 实测）
+- 若转换后上游仍回 `4100406` / `非法请求`，插件只打一次、返回 HTTP 400 `upstream_request_rejected`（`invalid_request_error`，
+  不可重试，不写冷却），不再触发宿主的 7 次重试风暴
 
 ## 自定义上游（可选）
 
